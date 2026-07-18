@@ -1,0 +1,99 @@
+import React, { useCallback, useState } from 'react';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation, useFocusEffect } from '@react-navigation/native';
+import { calculateProgress } from '../utils/preparednessData';
+import { loadCompletedItems } from '../utils/preparednessStorage';
+
+export default function HomeScreen() {
+  const navigation = useNavigation();
+  const [progress, setProgress] = useState(0);
+
+  // Refresh the score every time Home is focused, so it reflects
+  // any checklist changes made on the Preparedness screen.
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
+      (async () => {
+        const completedIds = await loadCompletedItems();
+        if (isActive) setProgress(calculateProgress(completedIds));
+      })();
+      return () => { isActive = false; };
+    }, [])
+  );
+
+  const quickLinks = [
+    { label: 'Preparedness Checklist', icon: 'checkmark-done-circle', target: 'Preparedness' },
+    { label: 'View Alerts', icon: 'warning', target: 'Alerts' },
+    { label: 'Find Nearby Facilities', icon: 'medkit', target: 'Resources' },
+  ];
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.header}>
+        <Text style={styles.title}>🏠 DisasterPrep</Text>
+        <Text style={styles.subtitle}>Your local disaster preparedness hub</Text>
+      </View>
+
+      <View style={styles.scoreCard}>
+        <Text style={styles.scoreLabel}>Preparedness Score</Text>
+        <Text style={styles.scoreValue}>{progress}%</Text>
+        <View style={styles.progressBarTrack}>
+          <View style={[styles.progressBarFill, { width: `${progress}%` }]} />
+        </View>
+      </View>
+
+      <Text style={styles.sectionLabel}>Quick Access</Text>
+      {quickLinks.map((item) => (
+        <TouchableOpacity
+          key={item.target}
+          style={styles.linkCard}
+          onPress={() => navigation.navigate(item.target)}
+        >
+          <Ionicons name={item.icon} size={24} color="#cc0000" />
+          <Text style={styles.linkText}>{item.label}</Text>
+          <Ionicons name="chevron-forward" size={20} color="#ccc" />
+        </TouchableOpacity>
+      ))}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#f5f5f5' },
+  content: { paddingBottom: 32 },
+  header: { backgroundColor: '#cc0000', padding: 20, paddingTop: 60 },
+  title: { fontSize: 24, fontWeight: 'bold', color: 'white' },
+  subtitle: { fontSize: 13, color: '#ffcccc', marginTop: 4 },
+  scoreCard: {
+    backgroundColor: 'white',
+    margin: 16,
+    padding: 20,
+    borderRadius: 12,
+    alignItems: 'center',
+    elevation: 2,
+  },
+  scoreLabel: { fontSize: 14, color: '#666' },
+  scoreValue: { fontSize: 36, fontWeight: 'bold', color: '#cc0000', marginTop: 4 },
+  progressBarTrack: {
+    width: '100%',
+    height: 8,
+    backgroundColor: '#eee',
+    borderRadius: 4,
+    marginTop: 12,
+    overflow: 'hidden',
+  },
+  progressBarFill: { height: '100%', backgroundColor: '#cc0000' },
+  sectionLabel: { fontSize: 14, fontWeight: 'bold', color: '#666', marginLeft: 16, marginTop: 8, marginBottom: 4 },
+  linkCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'white',
+    marginHorizontal: 16,
+    marginVertical: 4,
+    padding: 16,
+    borderRadius: 10,
+    elevation: 1,
+  },
+  linkText: { flex: 1, marginLeft: 12, fontSize: 15, color: '#333' },
+});

@@ -26,7 +26,7 @@ export default function PreparednessScreen() {
   );
 
   const handleToggle = async (itemId) => {
-    // Optimistic update: reflect the change immediately, then persist.
+    // Reflect the change immediately, then persist.
     const wasCompleted = completedIds.includes(itemId);
     const nextIds = wasCompleted
       ? completedIds.filter((id) => id !== itemId)

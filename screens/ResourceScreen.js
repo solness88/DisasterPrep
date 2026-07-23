@@ -10,9 +10,9 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import MapView, { Marker, Callout } from 'react-native-maps';
+import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
-import { fetchNearbyFacilities, getFacilityIcon, getFacilityColor } from '../utils/hospitalApi';
+import { fetchNearbyFacilities, getFacilityIcon, getFacilityColor, getCooldownRemainingMs } from '../utils/hospitalApi';
 
 const DEFAULT_CITY = 'Richmond, London';
 const DEFAULT_LATITUDE = 51.4613;
@@ -41,6 +41,8 @@ export default function ResourceScreen() {
   const [selectedType, setSelectedType] = useState('all');
   const [cityInput, setCityInput] = useState('');
   const [currentCity, setCurrentCity] = useState(DEFAULT_CITY);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [selectedFacility, setSelectedFacility] = useState(null);
   const [region, setRegion] = useState({
     latitude: DEFAULT_LATITUDE,
     longitude: DEFAULT_LONGITUDE,
@@ -48,11 +50,23 @@ export default function ResourceScreen() {
     longitudeDelta: 0.1,
   });
 
+  // Ticks every second so the cooldown countdown (and the disabled
+  // state of the search/location buttons) stays up to date.
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCooldownSeconds(Math.ceil(getCooldownRemainingMs() / 1000));
+    }, 500);
+    return () => clearInterval(interval);
+  }, []);
+
   const loadFacilities = async (lat, lon) => {
     try {
       setError(null);
-      const data = await fetchNearbyFacilities(lat, lon);
+      const { facilities: data, isFallback } = await fetchNearbyFacilities(lat, lon);
       setFacilities(data);
+      if (isFallback) {
+        setError('Unable to retrieve live facility data right now. Please wait a moment and try again.');
+      }
     } catch (e) {
       setError('Failed to load facilities. Please try again.');
     } finally {
@@ -62,12 +76,50 @@ export default function ResourceScreen() {
     }
   };
 
+  // On launch, try to centre the map on the user's actual current
+  // location rather than a hardcoded default city. Falls back to the
+  // default city if permission is denied or location is unavailable.
+  // The short delay before the first request was an attempt to dodge
+  // a rare Android cold-start network hiccup — kept as a harmless
+  // safety margin even though the radius/header fixes did more of the
+  // actual work.
   useEffect(() => {
-    loadFacilities(DEFAULT_LATITUDE, DEFAULT_LONGITUDE);
+    (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+
+      try {
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status === 'granted') {
+          const location = await Location.getCurrentPositionAsync({});
+          const { latitude, longitude } = location.coords;
+
+          const geocode = await Location.reverseGeocodeAsync({ latitude, longitude });
+          const place = geocode[0];
+          const displayName = [place?.city || place?.region, place?.country]
+            .filter(Boolean)
+            .join(', ');
+
+          setCurrentCity(displayName || 'Current Location');
+          setRegion({
+            latitude,
+            longitude,
+            latitudeDelta: 0.1,
+            longitudeDelta: 0.1,
+          });
+          await loadFacilities(latitude, longitude);
+          return;
+        }
+      } catch (e) {
+        // Fall through to the default city below.
+      }
+
+      await loadFacilities(DEFAULT_LATITUDE, DEFAULT_LONGITUDE);
+    })();
   }, []);
 
   const handleSearch = async () => {
     if (!cityInput.trim()) return;
+    if (getCooldownRemainingMs() > 0) return;
     setSearching(true);
     setError(null);
     try {
@@ -87,6 +139,7 @@ export default function ResourceScreen() {
   };
 
   const handleUseMyLocation = async () => {
+    if (getCooldownRemainingMs() > 0) return;
     setLocating(true);
     setError(null);
     try {
@@ -99,7 +152,6 @@ export default function ResourceScreen() {
       const location = await Location.getCurrentPositionAsync({});
       const { latitude, longitude } = location.coords;
 
-      // Reverse geocode to get city name
       const geocode = await Location.reverseGeocodeAsync({ latitude, longitude });
       const place = geocode[0];
       const displayName = [place.city || place.region, place.country]
@@ -133,6 +185,8 @@ export default function ResourceScreen() {
     { type: 'pharmacy', label: 'Pharmacy', icon: '💊' },
   ];
 
+  const onCooldown = cooldownSeconds > 0;
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -147,15 +201,13 @@ export default function ResourceScreen() {
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>🏥 Emergency Facilities</Text>
         <Text style={styles.subtitle}>
-          {filteredFacilities.length} facilities found · {currentCity}
+          Showing {filteredFacilities.length} nearest facilities · {currentCity}
         </Text>
       </View>
 
-      {/* Search bar */}
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
@@ -165,36 +217,43 @@ export default function ResourceScreen() {
           onChangeText={setCityInput}
           onSubmitEditing={handleSearch}
           returnKeyType="search"
+          editable={!onCooldown}
         />
         <TouchableOpacity
-          style={styles.searchButton}
+          style={[styles.searchButton, onCooldown && styles.buttonDisabled]}
           onPress={handleSearch}
-          disabled={searching}
+          disabled={searching || onCooldown}
         >
           {searching
             ? <ActivityIndicator size="small" color="white" />
-            : <Text style={styles.searchButtonText}>Search</Text>
+            : <Text style={styles.searchButtonText}>{onCooldown ? `${cooldownSeconds}s` : 'Search'}</Text>
           }
         </TouchableOpacity>
       </View>
 
-      {/* Use My Location button */}
       <TouchableOpacity
-        style={styles.locationButton}
+        style={[styles.locationButton, onCooldown && styles.buttonDisabled]}
         onPress={handleUseMyLocation}
-        disabled={locating}
+        disabled={locating || onCooldown}
       >
         {locating
           ? <ActivityIndicator size="small" color="white" />
-          : <Text style={styles.locationButtonText}>📍 Use My Location</Text>
+          : <Text style={styles.locationButtonText}>
+              {onCooldown ? `📍 Please wait ${cooldownSeconds}s...` : '📍 Use My Location'}
+            </Text>
         }
       </TouchableOpacity>
+
+      {onCooldown && !error && (
+        <Text style={styles.cooldownText}>
+          To respect the free Overpass API's usage limits, please wait {cooldownSeconds}s between searches.
+        </Text>
+      )}
 
       {error && (
         <Text style={styles.errorText}>{error}</Text>
       )}
 
-      {/* Filter buttons */}
       <View style={styles.filterContainer}>
         <FlatList
           horizontal
@@ -220,10 +279,17 @@ export default function ResourceScreen() {
         />
       </View>
 
-      {/* Map */}
       <MapView
         style={styles.map}
         region={region}
+        onPress={(e) => {
+          // iOS fires this right after a Marker's onPress on the same
+          // tap, so only clear the selection when it's an actual tap
+          // on empty map — otherwise it wipes out the marker just picked.
+          if (e.nativeEvent.action !== 'marker-press') {
+            setSelectedFacility(null);
+          }
+        }}
       >
         {filteredFacilities.map(facility => (
           <Marker
@@ -233,17 +299,29 @@ export default function ResourceScreen() {
               longitude: facility.longitude,
             }}
             pinColor={getFacilityColor(facility.type)}
-          >
-            <Callout>
-              <View style={styles.callout}>
-                <Text style={styles.calloutIcon}>{getFacilityIcon(facility.type)}</Text>
-                <Text style={styles.calloutName}>{facility.name}</Text>
-                <Text style={styles.calloutType}>{facility.type.replace('_', ' ')}</Text>
-              </View>
-            </Callout>
-          </Marker>
+            onPress={() => setSelectedFacility(facility)}
+          />
         ))}
       </MapView>
+
+      {/* Plain view instead of react-native-maps' <Callout>, which
+          doesn't render its content on Android in this setup. */}
+      {selectedFacility && (
+        <View style={styles.infoCard}>
+          <TouchableOpacity
+            style={styles.infoCardClose}
+            onPress={() => setSelectedFacility(null)}
+          >
+            <Text style={styles.infoCardCloseText}>✕</Text>
+          </TouchableOpacity>
+          <Text style={styles.infoCardIcon}>{getFacilityIcon(selectedFacility.type)}</Text>
+          <Text style={styles.infoCardName}>{selectedFacility.name}</Text>
+          <Text style={styles.infoCardType}>{selectedFacility.type.replace('_', ' ')}</Text>
+          {selectedFacility.distance != null && (
+            <Text style={styles.infoCardDistance}>{selectedFacility.distance.toFixed(1)} km away</Text>
+          )}
+        </View>
+      )}
 
       <Text style={styles.attribution}>Data © OpenStreetMap contributors</Text>
     </KeyboardAvoidingView>
@@ -283,6 +361,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minWidth: 70,
   },
+  buttonDisabled: { backgroundColor: '#aaa' },
   searchButtonText: { color: 'white', fontWeight: 'bold', fontSize: 14 },
   locationButton: {
     backgroundColor: '#0066cc',
@@ -292,6 +371,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   locationButtonText: { color: 'white', fontWeight: 'bold', fontSize: 14 },
+  cooldownText: { color: '#996600', fontSize: 12, textAlign: 'center', padding: 6, backgroundColor: '#fff8e6' },
   errorText: { color: '#cc0000', fontSize: 13, textAlign: 'center', padding: 8, backgroundColor: '#fff0f0' },
   filterContainer: {
     backgroundColor: 'white',
@@ -311,9 +391,31 @@ const styles = StyleSheet.create({
   filterButtonText: { fontSize: 13, color: '#333' },
   filterButtonTextActive: { color: 'white' },
   map: { flex: 1 },
-  callout: { padding: 8, minWidth: 150 },
-  calloutIcon: { fontSize: 20, textAlign: 'center' },
-  calloutName: { fontSize: 13, fontWeight: 'bold', textAlign: 'center', marginTop: 4 },
-  calloutType: { fontSize: 11, color: '#666', textAlign: 'center', marginTop: 2 },
+  infoCard: {
+    position: 'absolute',
+    bottom: 24,
+    left: 16,
+    right: 16,
+    backgroundColor: 'white',
+    borderRadius: 12,
+    padding: 16,
+    alignItems: 'center',
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  infoCardClose: {
+    position: 'absolute',
+    top: 8,
+    right: 10,
+    padding: 4,
+  },
+  infoCardCloseText: { fontSize: 16, color: '#999', fontWeight: 'bold' },
+  infoCardIcon: { fontSize: 28 },
+  infoCardName: { fontSize: 16, fontWeight: 'bold', color: '#333', marginTop: 4, textAlign: 'center' },
+  infoCardType: { fontSize: 13, color: '#666', marginTop: 2, textTransform: 'capitalize' },
+  infoCardDistance: { fontSize: 13, color: '#0066cc', fontWeight: 'bold', marginTop: 4 },
   attribution: { fontSize: 10, color: '#aaa', textAlign: 'center', padding: 8 },
 });

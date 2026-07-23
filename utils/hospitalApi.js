@@ -8,7 +8,39 @@ const TYPE_PRIORITY = {
   pharmacy: 5,
 };
 
-export async function fetchNearbyFacilities(latitude, longitude, radius = 10000) {
+// Overpass allows only 2 requests at once per IP (checked via its
+// /api/status page). Searching city after city too fast can trip that
+// limit, even though a single search on its own works fine.
+// REQUEST_COOLDOWN_MS just spaces requests out enough to avoid that.
+const REQUEST_COOLDOWN_MS = 60000;
+let lastRequestAt = 0;
+
+// Returns how many milliseconds remain before another request is
+// allowed. 0 means a request can be made right now.
+export function getCooldownRemainingMs() {
+  return Math.max(0, REQUEST_COOLDOWN_MS - (Date.now() - lastRequestAt));
+}
+
+function toRadians(deg) {
+  return (deg * Math.PI) / 180;
+}
+
+// Haversine formula: calculates the straight-line distance (in km)
+// between two lat/lon coordinates on Earth's surface.
+export function calculateDistanceKm(lat1, lon1, lat2, lon2) {
+  const R = 6371; // Earth's radius in km
+  const dLat = toRadians(lat2 - lat1);
+  const dLon = toRadians(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLon / 2) ** 2;
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+export async function fetchNearbyFacilities(latitude, longitude, radius = 3000) {
+  lastRequestAt = Date.now();
+
   const query = `
     [out:json][timeout:25];
     (
@@ -24,7 +56,12 @@ export async function fetchNearbyFacilities(latitude, longitude, radius = 10000)
   try {
     const response = await fetch(OVERPASS_API_URL, {
       method: 'POST',
-      body: query,
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Accept': '*/*',
+        'User-Agent': 'DisasterPrepApp/1.0',
+      },
+      body: `data=${encodeURIComponent(query)}`,
     });
 
     if (!response.ok) {
@@ -39,18 +76,23 @@ export async function fetchNearbyFacilities(latitude, longitude, radius = 10000)
       type: el.tags?.amenity || 'unknown',
       latitude: el.lat,
       longitude: el.lon,
+      distance: calculateDistanceKm(latitude, longitude, el.lat, el.lon),
     }));
 
-    // Sort by type priority
-    facilities.sort((a, b) => 
-      (TYPE_PRIORITY[a.type] || 9) - (TYPE_PRIORITY[b.type] || 9)
-    );
+    // Sort by type priority first (hospital/fire/police matter most in
+    // an emergency), then by distance within each type. No count limit
+    // here — capping results (tried earlier, both overall and per-type)
+    // just made some facility types disappear in dense areas.
+    facilities.sort((a, b) => {
+      const priorityDiff = (TYPE_PRIORITY[a.type] || 9) - (TYPE_PRIORITY[b.type] || 9);
+      return priorityDiff !== 0 ? priorityDiff : a.distance - b.distance;
+    });
 
-    return facilities;
+    return { facilities, isFallback: false };
 
   } catch (error) {
-    console.log('API error:', error);
-    return demoFacilities;
+    console.log('API error:', error.message);
+    return { facilities: [], isFallback: true };
   }
 }
 
@@ -75,34 +117,3 @@ export function getFacilityColor(type) {
     default: return '#666666';
   }
 }
-
-export const demoFacilities = [
-  {
-    id: 'demo_001',
-    name: 'Richmond Hospital',
-    type: 'hospital',
-    latitude: 51.4613,
-    longitude: -0.3037,
-  },
-  {
-    id: 'demo_002',
-    name: 'Richmond Police Station',
-    type: 'police',
-    latitude: 51.4600,
-    longitude: -0.3020,
-  },
-  {
-    id: 'demo_003',
-    name: 'Richmond Fire Station',
-    type: 'fire_station',
-    latitude: 51.4590,
-    longitude: -0.3010,
-  },
-  {
-    id: 'demo_004',
-    name: 'Boots Pharmacy',
-    type: 'pharmacy',
-    latitude: 51.4580,
-    longitude: -0.3000,
-  },
-];

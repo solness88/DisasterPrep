@@ -1,133 +1,122 @@
-import React, { useEffect, useState } from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  ActivityIndicator,
-  TouchableOpacity,
-  RefreshControl,
-} from 'react-native';
-import { fetchFloodAlerts, getSeverityColor } from '../utils/floodApi';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
+import { sendSimulatedAlert } from '../utils/notifications';
+
+// Hardcoded demo data simulating typical UK emergency scenarios.
+// Confirmed as an appropriate prototype-stage approach by the project
+// supervisor — live data integration
+// (Environment Agency Flood Monitoring API) is planned as future work.
+const DEMO_ALERTS = [
+  {
+    id: 'alert_001',
+    severity: 'Amber',
+    description: 'River levels rising following heavy rainfall.',
+    area: 'Richmond upon Thames',
+    time: '08:15',
+  },
+  {
+    id: 'alert_002',
+    severity: 'Yellow',
+    description: 'Strong winds expected overnight.',
+    area: 'Greater London',
+    time: 'Yesterday, 21:40',
+  },
+  {
+    id: 'alert_003',
+    severity: 'Red',
+    description: 'Severe flood warning — immediate danger to life.',
+    area: 'Manchester',
+    time: '14:02',
+  },
+];
+
+const SEVERITY_COLORS = {
+  Red: '#cc0000',
+  Amber: '#ff8800',
+  Yellow: '#e0c200',
+};
 
 export default function AlertsScreen() {
-  const [alerts, setAlerts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [isDemo, setIsDemo] = useState(false);
-  const [error, setError] = useState(null);
+  const [sendingId, setSendingId] = useState(null);
 
-  const loadAlerts = async () => {
+  const handleSendAlert = async (alert) => {
+    setSendingId(alert.id);
     try {
-      setError(null);
-      const data = await fetchFloodAlerts();
-      setAlerts(data);
-      setIsDemo(data.length > 0 && data[0].id.startsWith('demo_'));
-    } catch (e) {
-      setError('Failed to load alerts. Please try again.');
+      await sendSimulatedAlert(alert);
+    } catch (error) {
+      Alert.alert(
+        'Notification permission needed',
+        'Please enable notifications for DisasterPrep in your device settings to receive alerts.'
+      );
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      setSendingId(null);
     }
   };
-
-  useEffect(() => {
-    loadAlerts();
-  }, []);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadAlerts();
-  };
-
-  const renderAlert = ({ item }) => (
-    <View style={[styles.card, { borderLeftColor: getSeverityColor(item.severityLevel) }]}>
-      <View style={styles.cardHeader}>
-        <Text style={[styles.severity, { color: getSeverityColor(item.severityLevel) }]}>
-          {item.severity}
-        </Text>
-        {item.isTidal && <Text style={styles.tidalBadge}>Tidal</Text>}
-      </View>
-      <Text style={styles.description}>{item.description}</Text>
-      <Text style={styles.area}>📍 {item.eaAreaName}, {item.eaRegionName}</Text>
-      {item.timeRaised ? (
-        <Text style={styles.time}>
-          🕐 {new Date(item.timeRaised).toLocaleString()}
-        </Text>
-      ) : null}
-    </View>
-  );
-
-  if (loading) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color="#0066cc" />
-        <Text style={styles.loadingText}>Fetching flood alerts...</Text>
-      </View>
-    );
-  }
-
-  if (error) {
-    return (
-      <View style={styles.centered}>
-        <Text style={styles.errorText}>{error}</Text>
-        <TouchableOpacity style={styles.retryButton} onPress={loadAlerts}>
-          <Text style={styles.retryText}>Retry</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
 
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>🌊 Flood Alerts</Text>
-        <Text style={styles.subtitle}>
-          {isDemo ? '⚠️ Demo data — no live alerts currently active' : `${alerts.length} active alert(s)`}
-        </Text>
+        <Text style={styles.title}>⚠️ Alerts</Text>
+        <Text style={styles.subtitle}>Simulated local emergency alerts</Text>
       </View>
+
       <FlatList
-        data={alerts}
+        data={DEMO_ALERTS}
         keyExtractor={(item) => item.id}
-        renderItem={renderAlert}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
         contentContainerStyle={styles.list}
+        renderItem={({ item }) => (
+          <View style={styles.card}>
+            <View style={[styles.severityBadge, { backgroundColor: SEVERITY_COLORS[item.severity] || '#888' }]}>
+              <Text style={styles.severityText}>{item.severity}</Text>
+            </View>
+            <Text style={styles.description}>{item.description}</Text>
+            <Text style={styles.meta}>{item.area} · {item.time}</Text>
+
+            <TouchableOpacity
+              style={styles.sendButton}
+              onPress={() => handleSendAlert(item)}
+              disabled={sendingId === item.id}
+            >
+              {sendingId === item.id
+                ? <ActivityIndicator size="small" color="white" />
+                : <Text style={styles.sendButtonText}>🔔 Send Alert</Text>
+              }
+            </TouchableOpacity>
+          </View>
+        )}
       />
-      <Text style={styles.attribution}>
-        This uses Environment Agency flood and river level data from the real-time data API (Beta)
-      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
-  centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  header: { backgroundColor: '#0066cc', padding: 16, paddingTop: 50 },
-  title: { fontSize: 22, fontWeight: 'bold', color: 'white' },
-  subtitle: { fontSize: 13, color: '#cce0ff', marginTop: 4 },
-  list: { padding: 12 },
+  header: { backgroundColor: '#cc0000', padding: 20, paddingTop: 60 },
+  title: { fontSize: 24, fontWeight: 'bold', color: 'white' },
+  subtitle: { fontSize: 13, color: '#ffcccc', marginTop: 4 },
+  list: { padding: 16 },
   card: {
     backgroundColor: 'white',
-    borderRadius: 8,
-    padding: 14,
+    padding: 16,
+    borderRadius: 12,
     marginBottom: 12,
-    borderLeftWidth: 5,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
+    elevation: 1,
   },
-  cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-  severity: { fontSize: 14, fontWeight: 'bold' },
-  tidalBadge: { backgroundColor: '#e0f0ff', color: '#0066cc', fontSize: 11, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10 },
-  description: { fontSize: 15, color: '#333', marginBottom: 6 },
-  area: { fontSize: 13, color: '#666', marginBottom: 2 },
-  time: { fontSize: 12, color: '#999' },
-  loadingText: { marginTop: 12, color: '#666', fontSize: 14 },
-  errorText: { color: '#cc0000', fontSize: 15, textAlign: 'center', marginBottom: 16 },
-  retryButton: { backgroundColor: '#0066cc', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 6 },
-  retryText: { color: 'white', fontWeight: 'bold' },
-  attribution: { fontSize: 10, color: '#aaa', textAlign: 'center', padding: 8 },
+  severityBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  severityText: { color: 'white', fontSize: 12, fontWeight: 'bold' },
+  description: { fontSize: 14, color: '#333', marginBottom: 6 },
+  meta: { fontSize: 12, color: '#888', marginBottom: 12 },
+  sendButton: {
+    backgroundColor: '#0066cc',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  sendButtonText: { color: 'white', fontWeight: 'bold', fontSize: 13 },
 });

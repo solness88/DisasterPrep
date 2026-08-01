@@ -2,21 +2,26 @@ import React, { useCallback, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
-import { calculateProgress } from '../utils/preparednessData';
+import { CATEGORIES, calculateProgress, getAllItemIds } from '../utils/preparednessData';
 import { loadCompletedItems } from '../utils/preparednessStorage';
 
 export default function HomeScreen() {
   const navigation = useNavigation();
   const [progress, setProgress] = useState(0);
+  const [incompleteCount, setIncompleteCount] = useState(0);
 
-  // Refresh the score every time Home is focused, so it reflects
-  // any checklist changes made on the Preparedness screen.
+  // Refreshes every time Home is focused (including on app launch),
+  // so the score and the "tasks remaining" banner below always reflect
+  // the latest Preparedness checklist state.
   useFocusEffect(
     useCallback(() => {
       let isActive = true;
       (async () => {
         const completedIds = await loadCompletedItems();
-        if (isActive) setProgress(calculateProgress(completedIds));
+        if (!isActive) return;
+        setProgress(calculateProgress(completedIds));
+        const totalItems = getAllItemIds().length;
+        setIncompleteCount(totalItems - completedIds.length);
       })();
       return () => { isActive = false; };
     }, [])
@@ -42,6 +47,19 @@ export default function HomeScreen() {
           <View style={[styles.progressBarFill, { width: `${progress}%` }]} />
         </View>
       </View>
+
+      {incompleteCount > 0 && (
+        <TouchableOpacity
+          style={styles.reminderBanner}
+          onPress={() => navigation.navigate('Preparedness')}
+        >
+          <Ionicons name="alert-circle" size={22} color="#996600" />
+          <Text style={styles.reminderText}>
+            {incompleteCount} preparedness {incompleteCount === 1 ? 'task' : 'tasks'} remaining
+          </Text>
+          <Ionicons name="chevron-forward" size={18} color="#996600" />
+        </TouchableOpacity>
+      )}
 
       <Text style={styles.sectionLabel}>Quick Access</Text>
       {quickLinks.map((item) => (
@@ -84,6 +102,18 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   progressBarFill: { height: '100%', backgroundColor: '#cc0000' },
+  reminderBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fff8e6',
+    marginHorizontal: 16,
+    marginBottom: 8,
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#ffe4a3',
+  },
+  reminderText: { flex: 1, marginLeft: 8, fontSize: 13, color: '#996600', fontWeight: 'bold' },
   sectionLabel: { fontSize: 14, fontWeight: 'bold', color: '#666', marginLeft: 16, marginTop: 8, marginBottom: 4 },
   linkCard: {
     flexDirection: 'row',

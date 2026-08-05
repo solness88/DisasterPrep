@@ -4,6 +4,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { CATEGORIES, isCategoryComplete, calculateProgress } from '../utils/preparednessData';
 import { loadCompletedItems, toggleItemCompletion } from '../utils/preparednessStorage';
+import ReadAloudButton from '../components/ReadAloudButton';
+
+function buildReadAloudText(completedIds, progress) {
+  const parts = [`Preparedness checklist. Overall progress: ${progress} percent.`];
+  CATEGORIES.forEach((cat) => {
+    parts.push(`${cat.title}.`);
+    cat.items.forEach((item) => {
+      const status = completedIds.includes(item.id) ? 'done' : 'not done';
+      parts.push(`${item.label}, ${status}.`);
+    });
+  });
+  return parts.join(' ');
+}
 
 export default function PreparednessScreen() {
   const [completedIds, setCompletedIds] = useState([]);
@@ -43,6 +56,8 @@ export default function PreparednessScreen() {
         <Text style={styles.title}>✅ Preparedness</Text>
         <Text style={styles.subtitle}>Complete tasks to earn badges</Text>
       </View>
+
+      <ReadAloudButton text={buildReadAloudText(completedIds, progress)} />
 
       <View style={styles.progressCard}>
         <Text style={styles.progressLabel}>Overall Progress</Text>

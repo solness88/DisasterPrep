@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
 import { sendSimulatedAlert } from '../utils/notifications';
+import ReadAloudButton from '../components/ReadAloudButton';
 
 // Hardcoded demo data simulating typical UK emergency scenarios.
 // Confirmed as an appropriate prototype-stage approach by the project
@@ -36,6 +37,14 @@ const SEVERITY_COLORS = {
   Yellow: '#e0c200',
 };
 
+function buildReadAloudText() {
+  const parts = ['Current alerts.'];
+  DEMO_ALERTS.forEach((alert) => {
+    parts.push(`${alert.severity} alert for ${alert.area}. ${alert.description}`);
+  });
+  return parts.join(' ');
+}
+
 export default function AlertsScreen() {
   const [sendingId, setSendingId] = useState(null);
 
@@ -59,6 +68,8 @@ export default function AlertsScreen() {
         <Text style={styles.title}>⚠️ Alerts</Text>
         <Text style={styles.subtitle}>Simulated local emergency alerts</Text>
       </View>
+
+      <ReadAloudButton text={buildReadAloudText()} />
 
       <FlatList
         data={DEMO_ALERTS}

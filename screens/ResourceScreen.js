@@ -13,6 +13,7 @@ import {
 import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { fetchNearbyFacilities, getFacilityIcon, getFacilityColor, getCooldownRemainingMs } from '../utils/hospitalApi';
+import ReadAloudButton from '../components/ReadAloudButton';
 
 const DEFAULT_CITY = 'Richmond, London';
 const DEFAULT_LATITUDE = 51.4613;
@@ -187,6 +188,14 @@ export default function ResourceScreen() {
 
   const onCooldown = cooldownSeconds > 0;
 
+  const nearestFacility = filteredFacilities.length > 0
+    ? [...filteredFacilities].sort((a, b) => (a.distance ?? Infinity) - (b.distance ?? Infinity))[0]
+    : null;
+
+  const readAloudText = nearestFacility
+    ? `Showing ${filteredFacilities.length} facilities near ${currentCity}. Nearest is ${nearestFacility.name}, ${nearestFacility.type.replace('_', ' ')}, ${nearestFacility.distance.toFixed(1)} kilometres away.`
+    : `No facilities found near ${currentCity}.`;
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -207,6 +216,8 @@ export default function ResourceScreen() {
           Showing {filteredFacilities.length} nearest facilities · {currentCity}
         </Text>
       </View>
+
+      <ReadAloudButton text={readAloudText} />
 
       <View style={styles.searchContainer}>
         <TextInput

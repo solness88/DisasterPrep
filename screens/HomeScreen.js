@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { CATEGORIES, calculateProgress, getAllItemIds } from '../utils/preparednessData';
 import { loadCompletedItems } from '../utils/preparednessStorage';
+import ReadAloudButton from '../components/ReadAloudButton';
 
 export default function HomeScreen() {
   const navigation = useNavigation();
@@ -47,6 +48,14 @@ export default function HomeScreen() {
           <View style={[styles.progressBarFill, { width: `${progress}%` }]} />
         </View>
       </View>
+
+      <ReadAloudButton
+        text={
+          incompleteCount > 0
+            ? `Preparedness score: ${progress} percent. ${incompleteCount} preparedness ${incompleteCount === 1 ? 'task' : 'tasks'} remaining.`
+            : `Preparedness score: ${progress} percent. All preparedness tasks are complete.`
+        }
+      />
 
       {incompleteCount > 0 && (
         <TouchableOpacity

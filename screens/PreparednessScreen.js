@@ -1,10 +1,15 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { CATEGORIES, isCategoryComplete, calculateProgress } from '../utils/preparednessData';
 import { loadCompletedItems, toggleItemCompletion } from '../utils/preparednessStorage';
 import ReadAloudButton from '../components/ReadAloudButton';
+import FireworksOverlay from '../components/FireworksOverlay';
+import { playCheerSound } from '../utils/celebrationSound';
+import * as Speech from 'expo-speech';
+
+const CELEBRATION_MESSAGE = "You've earned all badges! Mission accomplished!";
 
 function buildReadAloudText(completedIds, progress) {
   const parts = [`Preparedness checklist. Overall progress: ${progress} percent.`];
@@ -21,6 +26,8 @@ function buildReadAloudText(completedIds, progress) {
 export default function PreparednessScreen() {
   const [completedIds, setCompletedIds] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [showFireworks, setShowFireworks] = useState(false);
+  const prevProgressRef = useRef(0);
 
   // Reload from storage every time this screen comes into focus,
   // so progress stays in sync if it was changed elsewhere (or on relaunch).
@@ -31,6 +38,7 @@ export default function PreparednessScreen() {
         const stored = await loadCompletedItems();
         if (isActive) {
           setCompletedIds(stored);
+          prevProgressRef.current = calculateProgress(stored);
           setLoading(false);
         }
       })();
@@ -46,11 +54,25 @@ export default function PreparednessScreen() {
       : [...completedIds, itemId];
     setCompletedIds(nextIds);
     await toggleItemCompletion(itemId);
+
+
+    // Celebrate only on the moment progress *becomes* 100% — not every
+    // time the screen re-renders while already at 100%.
+    const newProgress = calculateProgress(nextIds);
+    if (newProgress === 100 && prevProgressRef.current < 100) {
+      setShowFireworks(true);
+      playCheerSound();
+      setTimeout(() => {
+        Speech.speak(CELEBRATION_MESSAGE, { language: 'en-US' });
+      }, 1000);
+    }
+    prevProgressRef.current = newProgress;
   };
 
   const progress = calculateProgress(completedIds);
 
   return (
+    <>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.header}>
         <Text style={styles.title}>✅ Preparedness</Text>
@@ -119,6 +141,12 @@ export default function PreparednessScreen() {
         </View>
       </View>
     </ScrollView>
+    <FireworksOverlay
+      visible={showFireworks}
+      onFinished={() => setShowFireworks(false)}
+      message={CELEBRATION_MESSAGE}
+    />
+    </>
   );
 }
 

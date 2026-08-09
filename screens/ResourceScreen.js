@@ -14,6 +14,7 @@ import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { fetchNearbyFacilities, getFacilityIcon, getFacilityColor, getCooldownRemainingMs } from '../utils/hospitalApi';
 import ReadAloudButton from '../components/ReadAloudButton';
+import { Ionicons } from '@expo/vector-icons';
 
 const DEFAULT_CITY = 'Richmond, London';
 const DEFAULT_LATITUDE = 51.4613;
@@ -44,6 +45,7 @@ export default function ResourceScreen() {
   const [currentCity, setCurrentCity] = useState(DEFAULT_CITY);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [selectedFacility, setSelectedFacility] = useState(null);
+  const [lastCoords, setLastCoords] = useState({ latitude: DEFAULT_LATITUDE, longitude: DEFAULT_LONGITUDE });
   const [region, setRegion] = useState({
     latitude: DEFAULT_LATITUDE,
     longitude: DEFAULT_LONGITUDE,
@@ -61,12 +63,13 @@ export default function ResourceScreen() {
   }, []);
 
   const loadFacilities = async (lat, lon) => {
+    setLastCoords({ latitude: lat, longitude: lon });
     try {
       setError(null);
       const { facilities: data, isFallback } = await fetchNearbyFacilities(lat, lon);
       setFacilities(data);
       if (isFallback) {
-        setError('Unable to retrieve live facility data right now. Please wait a moment and try again.');
+        setError('Unable to retrieve live facility data. Please retry.');
       }
     } catch (e) {
       setError('Failed to load facilities. Please try again.');
@@ -76,6 +79,11 @@ export default function ResourceScreen() {
       setLocating(false);
     }
   };
+
+  const handleRetry = () => {
+      setLoading(true);
+      loadFacilities(lastCoords.latitude, lastCoords.longitude);
+    };
 
   // On launch, try to centre the map on the user's actual current
   // location rather than a hardcoded default city. Falls back to the
@@ -211,16 +219,22 @@ export default function ResourceScreen() {
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <View style={styles.header}>
+
+      <View style={styles.headerTextBlock}>
         <Text style={styles.title}>🏥 Emergency Facilities</Text>
         <Text style={styles.subtitle}>
-          Showing {filteredFacilities.length} nearest facilities · {currentCity}
+          {filteredFacilities.length} nearest · {currentCity}
         </Text>
       </View>
+      <ReadAloudButton text={readAloudText} compact />
+  </View>
 
-      <ReadAloudButton text={readAloudText} />
 
-      <View style={styles.searchContainer}>
-        <TextInput
+
+
+  {/* Search bar */}
+    <View style={styles.searchContainer}>
+      <TextInput
           style={styles.searchInput}
           placeholder="Enter a city (e.g. Manchester)"
           placeholderTextColor="#999"
@@ -229,7 +243,8 @@ export default function ResourceScreen() {
           onSubmitEditing={handleSearch}
           returnKeyType="search"
           editable={!onCooldown}
-        />
+      />
+
         <TouchableOpacity
           style={[styles.searchButton, onCooldown && styles.buttonDisabled]}
           onPress={handleSearch}
@@ -240,20 +255,25 @@ export default function ResourceScreen() {
             : <Text style={styles.searchButtonText}>{onCooldown ? `${cooldownSeconds}s` : 'Search'}</Text>
           }
         </TouchableOpacity>
+          {error && (
+          <TouchableOpacity style={styles.retryButton} onPress={handleRetry} activeOpacity={0.7}>
+            <Ionicons name="refresh" size={16} color="white" style={styles.retryIcon} />
+          <Text style={styles.retryButtonText}>Retry</Text>
+        </TouchableOpacity>
+     )}
       </View>
 
-      <TouchableOpacity
-        style={[styles.locationButton, onCooldown && styles.buttonDisabled]}
-        onPress={handleUseMyLocation}
-        disabled={locating || onCooldown}
-      >
-        {locating
-          ? <ActivityIndicator size="small" color="white" />
-          : <Text style={styles.locationButtonText}>
-              {onCooldown ? `📍 Please wait ${cooldownSeconds}s...` : '📍 Use My Location'}
-            </Text>
-        }
-      </TouchableOpacity>
+    {/* Use My Location — full width, but short, to keep the map area large. */}
+    <TouchableOpacity
+      style={[styles.locationButton, onCooldown && styles.buttonDisabled]}
+      onPress={handleUseMyLocation}
+      disabled={locating || onCooldown}
+    >
+      {locating
+      ? <ActivityIndicator size="small" color="white" />
+      : <Text style={styles.locationButtonText}>📍 Use My Location</Text>
+      }
+    </TouchableOpacity>
 
       {onCooldown && !error && (
         <Text style={styles.cooldownText}>
@@ -342,9 +362,18 @@ export default function ResourceScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   centered: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  header: { backgroundColor: '#cc0000', padding: 16, paddingTop: 50 },
-  title: { fontSize: 22, fontWeight: 'bold', color: 'white' },
-  subtitle: { fontSize: 13, color: '#ffcccc', marginTop: 4 },
+  header: {
+    backgroundColor: '#cc0000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingTop: 44,
+    paddingBottom: 10,
+  },
+  headerTextBlock: { flex: 1 },
+  title: { fontSize: 18, fontWeight: 'bold', color: 'white' },
+  subtitle: { fontSize: 12, color: '#ffcccc', marginTop: 4 },
   searchContainer: {
     flexDirection: 'row',
     padding: 8,
@@ -376,14 +405,32 @@ const styles = StyleSheet.create({
   searchButtonText: { color: 'white', fontWeight: 'bold', fontSize: 14 },
   locationButton: {
     backgroundColor: '#0066cc',
-    margin: 8,
-    padding: 10,
+    marginHorizontal: 16,
+    marginBottom: 6,
+    paddingVertical: 8,
     borderRadius: 8,
     alignItems: 'center',
   },
   locationButtonText: { color: 'white', fontWeight: 'bold', fontSize: 14 },
   cooldownText: { color: '#996600', fontSize: 12, textAlign: 'center', padding: 6, backgroundColor: '#fff8e6' },
   errorText: { color: '#cc0000', fontSize: 13, textAlign: 'center', padding: 8, backgroundColor: '#fff0f0' },
+  retryButton: {
+    flexDirection: 'row',
+    backgroundColor: '#ff6600',
+    paddingHorizontal: 16,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    minWidth: 78,
+    marginLeft: 6,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+  },
+  retryIcon: { marginRight: 4 },
+  retryButtonText: { color: 'white', fontWeight: 'bold', fontSize: 13 },
   filterContainer: {
     backgroundColor: 'white',
     paddingVertical: 8,

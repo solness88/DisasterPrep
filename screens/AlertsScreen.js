@@ -65,11 +65,12 @@ export default function AlertsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.header}>
-        <Text style={styles.title}>⚠️ Alerts</Text>
-        <Text style={styles.subtitle}>Simulated local emergency alerts</Text>
-      </View>
-
-      <ReadAloudButton text={buildReadAloudText()} />
+        <View style={styles.headerTextBlock}>
+          <Text style={styles.title}>⚠️ Alerts</Text>
+          <Text style={styles.subtitle}>Simulated local emergency alerts</Text>
+        </View>
+        <ReadAloudButton compact text={buildReadAloudText()} />
+     </View>
 
       <FlatList
         data={DEMO_ALERTS}
@@ -102,8 +103,17 @@ export default function AlertsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
-  header: { backgroundColor: '#cc0000', padding: 20, paddingTop: 60 },
-  title: { fontSize: 24, fontWeight: 'bold', color: 'white' },
+  header: {
+    backgroundColor: '#cc0000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 56,
+    paddingBottom: 16,
+  },
+  headerTextBlock: { flex: 1 },
+  title: { fontSize: 22, fontWeight: 'bold', color: 'white' },
   subtitle: { fontSize: 13, color: '#ffcccc', marginTop: 4 },
   list: { padding: 16 },
   card: {

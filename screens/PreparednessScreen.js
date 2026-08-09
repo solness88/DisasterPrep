@@ -75,11 +75,12 @@ export default function PreparednessScreen() {
     <>
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Text style={styles.title}>✅ Preparedness</Text>
-        <Text style={styles.subtitle}>Complete tasks to earn badges</Text>
-      </View>
-
-      <ReadAloudButton text={buildReadAloudText(completedIds, progress)} />
+        <View style={styles.headerTextBlock}>
+          <Text style={styles.title}>✅ Preparedness</Text>
+          <Text style={styles.subtitle}>Complete tasks to earn badges</Text>
+        </View>
+       <ReadAloudButton compact text={buildReadAloudText(completedIds, progress)} />
+     </View>
 
       <View style={styles.progressCard}>
         <Text style={styles.progressLabel}>Overall Progress</Text>
@@ -153,8 +154,17 @@ export default function PreparednessScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#f5f5f5' },
   content: { paddingBottom: 32 },
-  header: { backgroundColor: '#cc0000', padding: 20, paddingTop: 60 },
-  title: { fontSize: 24, fontWeight: 'bold', color: 'white' },
+  header: {
+    backgroundColor: '#cc0000',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    paddingTop: 56,
+    paddingBottom: 16,
+  },
+  headerTextBlock: { flex: 1 },
+  title: { fontSize: 22, fontWeight: 'bold', color: 'white' },
   subtitle: { fontSize: 13, color: '#ffcccc', marginTop: 4 },
   progressCard: {
     backgroundColor: 'white',

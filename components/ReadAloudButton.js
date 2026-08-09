@@ -5,7 +5,7 @@ import * as Speech from 'expo-speech';
 // A single, reusable "Read Aloud" button used on every screen for
 // accessibility (older users or anyone who prefers listening over
 // reading). Pass in the text that should be read for that screen.
-export default function ReadAloudButton({ text }) {
+export default function ReadAloudButton({ text, compact = false }) {
   const [isSpeaking, setIsSpeaking] = useState(false);
 
   // Stop speech if the screen unmounts (e.g. the person switches tabs
@@ -33,6 +33,18 @@ export default function ReadAloudButton({ text }) {
     });
   };
 
+  if (compact) {
+    return (
+      <TouchableOpacity
+        style={styles.compactButton}
+        onPress={handlePress}
+        accessibilityLabel={isSpeaking ? 'Stop reading aloud' : 'Read this screen aloud'}
+      >
+        <Text style={styles.compactText}>{isSpeaking ? '⏹️ Stop' : '🔊 Listen'}</Text>
+      </TouchableOpacity>
+    );
+  }
+
   return (
     <TouchableOpacity
       style={styles.button}
@@ -58,4 +70,14 @@ const styles = StyleSheet.create({
   },
   icon: { fontSize: 24, marginRight: 10 },
   label: { color: 'white', fontSize: 17, fontWeight: 'bold' },
+  compactButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,255,255,0.25)',
+  },
+  compactText: { fontSize: 13, fontWeight: 'bold', color: 'white' },
 });

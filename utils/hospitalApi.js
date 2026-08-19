@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
 const OVERPASS_API_URL = 'https://overpass-api.de/api/interpreter';
 
 const TYPE_PRIORITY = {
@@ -19,6 +21,58 @@ let lastRequestAt = 0;
 // allowed. 0 means a request can be made right now.
 export function getCooldownRemainingMs() {
   return Math.max(0, REQUEST_COOLDOWN_MS - (Date.now() - lastRequestAt));
+}
+
+// Cache: holds only the result of the app's very first, initial
+// location fetch on launch (see cacheInitialLocation below). Nothing
+// else ever writes to it — searching a different city, or pressing
+// "Use My Location" again later, does not update this cache. If any
+// later search fails, the app falls back to showing this one saved
+// result, so there is always something relevant to the user's own
+// area available, even fully offline.
+const CACHE_KEY = 'disasterprep_facility_cache';
+
+// Called explicitly, once, by the screen after its first successful
+// location fetch on app launch.
+export async function cacheInitialLocation(facilities, latitude, longitude, label) {
+  try {
+    await AsyncStorage.setItem(CACHE_KEY, JSON.stringify({
+      facilities, latitude, longitude, label, timestamp: Date.now(),
+    }));
+    console.log(`Initial-location cache saved: ${facilities.length} facilities near ${label || 'unknown location'}.`);
+  } catch (error) {
+    console.log('Failed to save initial location cache:', error.message);
+  }
+}
+
+async function loadHomeCache() {
+  try {
+    const raw = await AsyncStorage.getItem(CACHE_KEY);
+    if (!raw) {
+        console.log('No initial-location cache found.');
+        return null;
+      }
+      console.log('Using initial-location cache as fallback.');
+      return JSON.parse(raw);
+  } catch (error) {
+    return null;
+  }
+}
+
+// Exported so the screen can fall back directly to the cache when it
+// can't even resolve a search into coordinates in the first place
+// (e.g. city-name geocoding failing while offline) — there is no
+// point attempting the facility request itself in that situation.
+export async function getCachedFallback() {
+  const cached = await loadHomeCache();
+  if (!cached) return null;
+  return {
+    facilities: cached.facilities,
+    cachedAt: cached.timestamp,
+    cachedLatitude: cached.latitude,
+    cachedLongitude: cached.longitude,
+    cachedLabel: cached.label,
+  };
 }
 
 function toRadians(deg) {
@@ -88,11 +142,28 @@ export async function fetchNearbyFacilities(latitude, longitude, radius = 3000) 
       return priorityDiff !== 0 ? priorityDiff : a.distance - b.distance;
     });
 
-    return { facilities, isFallback: false };
+    // Caching is not done here — see cacheInitialLocation() below,
+    // which is called explicitly, only once, right after the app's
+    // very first location fetch on launch.
+    return { facilities, isFallback: false, isCached: false };
 
   } catch (error) {
     console.log('API error:', error.message);
-    return { facilities: [], isFallback: true };
+
+    const cached = await loadHomeCache();
+    if (cached) {
+      return {
+        facilities: cached.facilities,
+        isFallback: true,
+        isCached: true,
+        cachedAt: cached.timestamp,
+        cachedLatitude: cached.latitude,
+        cachedLongitude: cached.longitude,
+        cachedLabel: cached.label,
+      };
+    }
+
+    return { facilities: [], isFallback: true, isCached: false };
   }
 }
 

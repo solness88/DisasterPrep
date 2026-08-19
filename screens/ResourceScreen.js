@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
-import { fetchNearbyFacilities, getFacilityIcon, getFacilityColor, getCooldownRemainingMs } from '../utils/hospitalApi';
+import { fetchNearbyFacilities, getFacilityIcon, getFacilityColor, getCooldownRemainingMs, cacheInitialLocation, getCachedFallback } from '../utils/hospitalApi';
 import ReadAloudButton from '../components/ReadAloudButton';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -62,17 +62,48 @@ export default function ResourceScreen() {
     return () => clearInterval(interval);
   }, []);
 
+  // Applies a cached result to the screen: the map view and place
+  // name must follow the cache's own location (not whatever was being
+  // searched for when it failed), otherwise the markers end up
+  // plotted outside the visible map area.
+  const showCachedResults = (cached, reasonPrefix) => {
+    setFacilities(cached.facilities);
+    if (cached.cachedLatitude != null && cached.cachedLongitude != null) {
+      setRegion({
+        latitude: cached.cachedLatitude,
+        longitude: cached.cachedLongitude,
+        latitudeDelta: 0.1,
+        longitudeDelta: 0.1,
+      });
+    }
+    setCurrentCity(cached.cachedLabel ? `${cached.cachedLabel} (saved)` : 'Your area (saved)');
+
+    const minutesAgo = Math.max(0, Math.round((Date.now() - cached.cachedAt) / 60000));
+    const ageText = minutesAgo < 1 ? 'less than a minute ago' : `${minutesAgo} min ago`;
+    setError(`${reasonPrefix} Showing your saved area from ${ageText} instead.`);
+  };
+
   const loadFacilities = async (lat, lon) => {
     setLastCoords({ latitude: lat, longitude: lon });
     try {
       setError(null);
-      const { facilities: data, isFallback } = await fetchNearbyFacilities(lat, lon);
+      const {
+          facilities: data, isFallback, isCached, cachedAt,
+          cachedLatitude, cachedLongitude, cachedLabel,
+        } = await fetchNearbyFacilities(lat, lon);
       setFacilities(data);
-      if (isFallback) {
+      if (isFallback && isCached) {
+        showCachedResults(
+            { facilities: data, cachedAt, cachedLatitude, cachedLongitude, cachedLabel },
+            'Unable to retrieve live facility data.'
+          );
+      } else if (isFallback) {
         setError('Unable to retrieve live facility data. Please retry.');
       }
+      return { facilities: data, isFallback };
     } catch (e) {
       setError('Failed to load facilities. Please try again.');
+      return null;
     } finally {
       setLoading(false);
       setSearching(false);
@@ -102,20 +133,33 @@ export default function ResourceScreen() {
           const location = await Location.getCurrentPositionAsync({});
           const { latitude, longitude } = location.coords;
 
-          const geocode = await Location.reverseGeocodeAsync({ latitude, longitude });
-          const place = geocode[0];
-          const displayName = [place?.city || place?.region, place?.country]
-            .filter(Boolean)
-            .join(', ');
+          let displayName = 'Current Location';
+          try {
+            const geocode = await Location.reverseGeocodeAsync({ latitude, longitude });
+            const place = geocode[0];
+            displayName = [place?.city || place?.region, place?.country]
+              .filter(Boolean)
+              .join(', ') || displayName;
+          } catch (geocodeError) {
+            // Intentionally empty: swallow the error here so it doesn't
+            // propagate to the outer catch block, which would otherwise
+            // abort the whole flow before loadFacilities() runs below.
+          }
 
-          setCurrentCity(displayName || 'Current Location');
+          setCurrentCity(displayName);
           setRegion({
             latitude,
             longitude,
             latitudeDelta: 0.1,
             longitudeDelta: 0.1,
           });
-          await loadFacilities(latitude, longitude);
+          const result = await loadFacilities(latitude, longitude);
+          // This is the one and only place the cache is written: the
+          // app's very first, initial location fetch on launch —
+          // and only if that fetch actually succeeded.
+          if (result && !result.isFallback) {
+            await cacheInitialLocation(result.facilities, latitude, longitude, displayName);
+          }
           return;
         }
       } catch (e) {
@@ -142,7 +186,15 @@ export default function ResourceScreen() {
       });
       await loadFacilities(latitude, longitude);
     } catch (e) {
-      setError('City not found. Please try again.');
+      // Geocoding itself failed (e.g. offline) before a facility
+      // request was even attempted — fall back to the cached area
+      // rather than just saying "not found".
+      const cached = await getCachedFallback();
+      if (cached) {
+        showCachedResults(cached, `Could not search for "${cityInput}" (no connection?).`);
+      } else {
+        setError('City not found. Please try again.');
+      }
       setSearching(false);
     }
   };

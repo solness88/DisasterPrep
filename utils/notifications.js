@@ -1,51 +1,15 @@
-import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
-
-// Ensures notifications shown while the app is foregrounded still
-// display a banner/alert, rather than being silently suppressed.
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
-
-let androidChannelReady = false;
-
-async function ensureAndroidChannel() {
-  if (Platform.OS !== 'android' || androidChannelReady) return;
-  await Notifications.setNotificationChannelAsync('emergency-alerts', {
-    name: 'Emergency Alerts',
-    importance: Notifications.AndroidImportance.HIGH,
-  });
-  androidChannelReady = true;
+// Note: expo-notifications is deliberately not used here. 
+// Simply importing it was found to crash the app immediately on Android
+// (Expo Go, SDK 57) — before any of its functions were even called.
+// Since this is a simulated alert system (not a live emergency
+// service), the alert content is instead shown as an in-app banner,
+// which conveys the same information without depending on this
+// unreliable native module.
+ 
+export function getSimulatedAlertContent(alert) {
+  return {
+    title: `⚠️ ${alert.severity} Alert: ${alert.area}`,
+    body: alert.description,
+  };
 }
-
-// Requests permission if not already granted. Returns true/false.
-export async function ensureNotificationPermission() {
-  const existing = await Notifications.getPermissionsAsync();
-  if (existing.status === 'granted') return true;
-  const requested = await Notifications.requestPermissionsAsync();
-  return requested.status === 'granted';
-}
-
-// Fires a local push notification simulating the given alert.
-// This is a simulated alert (hardcoded demo data), consistent with
-// the project brief's "simulated emergency" requirement.
-export async function sendSimulatedAlert(alert) {
-  const granted = await ensureNotificationPermission();
-  if (!granted) {
-    throw new Error('Notification permission not granted');
-  }
-  await ensureAndroidChannel();
-
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title: `⚠️ ${alert.severity} Alert: ${alert.area}`,
-      body: alert.description,
-      sound: true,
-    },
-    trigger: null, // null = fire immediately
-  });
-}
+ 

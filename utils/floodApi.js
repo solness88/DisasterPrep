@@ -43,7 +43,6 @@ export async function fetchFloodAlerts() {
     const items = data.items || [];
 
     if (items.length === 0) {
-      console.log('No live alerts, using demo data');
       return demoAlerts;
     }
 

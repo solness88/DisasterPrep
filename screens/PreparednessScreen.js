@@ -8,6 +8,7 @@ import ReadAloudButton from '../components/ReadAloudButton';
 import FireworksOverlay from '../components/FireworksOverlay';
 import { playCheerSound } from '../utils/celebrationSound';
 import * as Speech from 'expo-speech';
+import DailyQuiz from '../components/DailyQuiz';
 
 const CELEBRATION_MESSAGE = "You've earned all badges! Mission accomplished!";
 
@@ -90,6 +91,8 @@ export default function PreparednessScreen() {
         </View>
       </View>
 
+      <DailyQuiz />
+      
       {CATEGORIES.map((cat) => {
         const earned = !loading && isCategoryComplete(cat, completedIds);
         return (

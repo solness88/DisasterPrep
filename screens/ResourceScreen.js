@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -45,6 +45,7 @@ export default function ResourceScreen() {
   const [currentCity, setCurrentCity] = useState(DEFAULT_CITY);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [selectedFacility, setSelectedFacility] = useState(null);
+
   const [lastCoords, setLastCoords] = useState({ latitude: DEFAULT_LATITUDE, longitude: DEFAULT_LONGITUDE });
   const [region, setRegion] = useState({
     latitude: DEFAULT_LATITUDE,
@@ -64,8 +65,7 @@ export default function ResourceScreen() {
 
   // Applies a cached result to the screen: the map view and place
   // name must follow the cache's own location (not whatever was being
-  // searched for when it failed), otherwise the markers end up
-  // plotted outside the visible map area.
+  // searched for when it failed), otherwise the markers end up plotted outside the visible map area.
   const showCachedResults = (cached, reasonPrefix) => {
     setFacilities(cached.facilities);
     if (cached.cachedLatitude != null && cached.cachedLongitude != null) {
@@ -112,17 +112,13 @@ export default function ResourceScreen() {
   };
 
   const handleRetry = () => {
-      setLoading(true);
-      loadFacilities(lastCoords.latitude, lastCoords.longitude);
-    };
+    setLoading(true);
+    loadFacilities(lastCoords.latitude, lastCoords.longitude);
+  };
 
   // On launch, try to centre the map on the user's actual current
-  // location rather than a hardcoded default city. Falls back to the
+  // location instead of a hardcoded default city, falling back to a
   // default city if permission is denied or location is unavailable.
-  // The short delay before the first request was an attempt to dodge
-  // a rare Android cold-start network hiccup — kept as a harmless
-  // safety margin even though the radius/header fixes did more of the
-  // actual work.
   useEffect(() => {
     (async () => {
       await new Promise((resolve) => setTimeout(resolve, 1000));
@@ -233,9 +229,18 @@ export default function ResourceScreen() {
     }
   };
 
-  const filteredFacilities = selectedType === 'all'
-    ? facilities
-    : facilities.filter(f => f.type === selectedType);
+  const filteredFacilities = useMemo(
+    () => (selectedType === 'all' ? facilities : facilities.filter(f => f.type === selectedType)),
+    [facilities, selectedType]
+  );
+
+  const markerCoordinates = useMemo(() => {
+    const map = {};
+    filteredFacilities.forEach((f) => {
+      map[f.id] = { latitude: f.latitude, longitude: f.longitude };
+    });
+    return map;
+  }, [filteredFacilities]);
 
   const filterButtons = [
     { type: 'all', label: 'All', icon: '📍' },
@@ -280,9 +285,6 @@ export default function ResourceScreen() {
       </View>
       <ReadAloudButton text={readAloudText} compact />
   </View>
-
-
-
 
   {/* Search bar */}
     <View style={styles.searchContainer}>
@@ -381,10 +383,40 @@ export default function ResourceScreen() {
               latitude: facility.latitude,
               longitude: facility.longitude,
             }}
-            pinColor={getFacilityColor(facility.type)}
-            onPress={() => setSelectedFacility(facility)}
-          />
+
+            onPress={() => {
+              setSelectedFacility(facility);
+            }}
+          >
+            <View
+              style={[
+                styles.customMarker,
+                { backgroundColor: getFacilityColor(facility.type) },
+              ]}
+            />
+          </Marker>
         ))}
+
+       {/* A separate marker added on top of the selected facility,
+           rather than recolouring the existing one — recolouring an
+           existing marker was found to occasionally render on the
+           wrong (overlapping) marker after a short delay, on iOS. */}
+       {selectedFacility && markerCoordinates[selectedFacility.id] && (
+         <Marker
+           coordinate={markerCoordinates[selectedFacility.id]}
+           tracksViewChanges={false}
+           zIndex={999}
+         >
+         <View
+           style={[
+             styles.selectionRing,
+             { backgroundColor: getFacilityColor(selectedFacility.type) },
+           ]}
+           />
+         </Marker>
+       )}
+
+
       </MapView>
 
       {/* Plain view instead of react-native-maps' <Callout>, which
@@ -501,6 +533,20 @@ const styles = StyleSheet.create({
   filterButtonText: { fontSize: 13, color: '#333' },
   filterButtonTextActive: { color: 'white' },
   map: { flex: 1 },
+  customMarker: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: 'white',
+  },
+  selectionRing: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: 'white',
+  },
   infoCard: {
     position: 'absolute',
     bottom: 24,

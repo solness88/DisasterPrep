@@ -1,12 +1,9 @@
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
-import { sendSimulatedAlert } from '../utils/notifications';
+import React, { useEffect, useState, useRef } from 'react';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { getSimulatedAlertContent } from '../utils/notifications';
+import { playAlertPing } from '../utils/alertSound';
 import ReadAloudButton from '../components/ReadAloudButton';
 
-// Hardcoded demo data simulating typical UK emergency scenarios.
-// Confirmed as an appropriate prototype-stage approach by the project
-// supervisor — live data integration
-// (Environment Agency Flood Monitoring API) is planned as future work.
 const DEMO_ALERTS = [
   {
     id: 'alert_001',
@@ -37,6 +34,10 @@ const SEVERITY_COLORS = {
   Yellow: '#e0c200',
 };
 
+const BANNER_DURATION_MS = 4000;
+const FADE_IN_MS = 300;
+const FADE_STEP_MS = 30;
+
 function buildReadAloudText() {
   const parts = ['Current alerts.'];
   DEMO_ALERTS.forEach((alert) => {
@@ -46,20 +47,40 @@ function buildReadAloudText() {
 }
 
 export default function AlertsScreen() {
-  const [sendingId, setSendingId] = useState(null);
+  const [activeBanner, setActiveBanner] = useState(null);
+  const [bannerOpacity, setBannerOpacity] = useState(0);
+  const fadeIntervalRef = useRef(null);
+  const dismissTimerRef = useRef(null);
 
-  const handleSendAlert = async (alert) => {
-    setSendingId(alert.id);
-    try {
-      await sendSimulatedAlert(alert);
-    } catch (error) {
-      Alert.alert(
-        'Notification permission needed',
-        'Please enable notifications for DisasterPrep in your device settings to receive alerts.'
-      );
-    } finally {
-      setSendingId(null);
-    }
+  useEffect(() => {
+    return () => {
+      if (fadeIntervalRef.current) clearInterval(fadeIntervalRef.current);
+      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    };
+  }, []);
+
+  const handleSendAlert = (alert) => {
+    if (fadeIntervalRef.current) clearInterval(fadeIntervalRef.current);
+    if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+
+    setActiveBanner(getSimulatedAlertContent(alert));
+    playAlertPing();
+
+    // Hand-rolled fade-in: raise opacity a little every FADE_STEP_MS,
+    // rather than using the Animated API, which was found not to
+    // render reliably in this Expo/React Native setup.
+    setBannerOpacity(0);
+    const steps = FADE_IN_MS / FADE_STEP_MS;
+    let currentStep = 0;
+    fadeIntervalRef.current = setInterval(() => {
+      currentStep += 1;
+      setBannerOpacity(Math.min(1, currentStep / steps));
+      if (currentStep >= steps) {
+        clearInterval(fadeIntervalRef.current);
+      }
+    }, FADE_STEP_MS);
+
+    dismissTimerRef.current = setTimeout(() => setActiveBanner(null), BANNER_DURATION_MS);
   };
 
   return (
@@ -70,7 +91,7 @@ export default function AlertsScreen() {
           <Text style={styles.subtitle}>Simulated local emergency alerts</Text>
         </View>
         <ReadAloudButton compact text={buildReadAloudText()} />
-     </View>
+      </View>
 
       <FlatList
         data={DEMO_ALERTS}
@@ -87,16 +108,21 @@ export default function AlertsScreen() {
             <TouchableOpacity
               style={styles.sendButton}
               onPress={() => handleSendAlert(item)}
-              disabled={sendingId === item.id}
             >
-              {sendingId === item.id
-                ? <ActivityIndicator size="small" color="white" />
-                : <Text style={styles.sendButtonText}>🔔 Send Alert</Text>
-              }
+              <Text style={styles.sendButtonText}>🔔 Send Alert</Text>
             </TouchableOpacity>
           </View>
         )}
       />
+
+      {activeBanner && (
+        <View style={styles.overlay} pointerEvents="none">
+          <View style={[styles.banner, { opacity: bannerOpacity }]}>
+            <Text style={styles.bannerTitle}>{activeBanner.title}</Text>
+            <Text style={styles.bannerBody}>{activeBanner.body}</Text>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -140,4 +166,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sendButtonText: { color: 'white', fontWeight: 'bold', fontSize: 13 },
+  overlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  banner: {
+    backgroundColor: 'rgba(0,0,0,0.9)',
+    borderRadius: 20,
+    paddingVertical: 32,
+    paddingHorizontal: 28,
+    marginHorizontal: 24,
+    minWidth: '80%',
+    alignItems: 'center',
+  },
+  bannerTitle: { color: 'white', fontWeight: 'bold', fontSize: 22, marginBottom: 12, textAlign: 'center' },
+  bannerBody: { color: '#eee', fontSize: 17, textAlign: 'center', lineHeight: 24 },
 });

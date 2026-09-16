@@ -131,6 +131,7 @@ export async function fetchNearbyFacilities(latitude, longitude, radius = 3000) 
       latitude: el.lat,
       longitude: el.lon,
       distance: calculateDistanceKm(latitude, longitude, el.lat, el.lon),
+      phone: el.tags?.phone || el.tags?.['contact:phone'] || null,
     }));
 
     // Sort by type priority first (hospital/fire/police matter most in

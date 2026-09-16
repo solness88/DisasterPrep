@@ -11,6 +11,7 @@ const DEMO_ALERTS = [
     description: 'River levels rising following heavy rainfall.',
     area: 'Richmond upon Thames',
     time: '08:15',
+    guidance: 'Move valuables and electrical items to higher ground. Avoid walking or driving through floodwater.',
   },
   {
     id: 'alert_002',
@@ -18,6 +19,7 @@ const DEMO_ALERTS = [
     description: 'Strong winds expected overnight.',
     area: 'Greater London',
     time: 'Yesterday, 21:40',
+    guidance: 'Secure loose outdoor items. Avoid unnecessary travel, especially in high-sided vehicles.',
   },
   {
     id: 'alert_003',
@@ -25,6 +27,7 @@ const DEMO_ALERTS = [
     description: 'Severe flood warning — immediate danger to life.',
     area: 'Manchester',
     time: '14:02',
+    guidance: 'Evacuate immediately if instructed to do so. Move to higher ground and avoid all contact with floodwater.',
   },
 ];
 
@@ -42,6 +45,9 @@ function buildReadAloudText() {
   const parts = ['Current alerts.'];
   DEMO_ALERTS.forEach((alert) => {
     parts.push(`${alert.severity} alert for ${alert.area}. ${alert.description}`);
+    if (alert.guidance) {
+      parts.push(`What to do: ${alert.guidance}`);
+    }
   });
   return parts.join(' ');
 }
@@ -105,6 +111,13 @@ export default function AlertsScreen() {
             <Text style={styles.description}>{item.description}</Text>
             <Text style={styles.meta}>{item.area} · {item.time}</Text>
 
+            {item.guidance && (
+              <View style={styles.guidanceBox}>
+                <Text style={styles.guidanceLabel}>What to do</Text>
+                <Text style={styles.guidanceText}>{item.guidance}</Text>
+              </View>
+            )}
+
             <TouchableOpacity
               style={styles.sendButton}
               onPress={() => handleSendAlert(item)}
@@ -159,6 +172,16 @@ const styles = StyleSheet.create({
   severityText: { color: 'white', fontSize: 12, fontWeight: 'bold' },
   description: { fontSize: 14, color: '#333', marginBottom: 6 },
   meta: { fontSize: 12, color: '#888', marginBottom: 12 },
+  guidanceBox: {
+    backgroundColor: '#fff8e6',
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 12,
+    borderLeftWidth: 3,
+    borderLeftColor: '#e0a300',
+  },
+  guidanceLabel: { fontSize: 11, fontWeight: 'bold', color: '#996600', marginBottom: 2 },
+  guidanceText: { fontSize: 13, color: '#5a4400', lineHeight: 18 },
   sendButton: {
     backgroundColor: '#0066cc',
     paddingVertical: 10,

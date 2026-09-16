@@ -12,7 +12,7 @@ const VISIBLE_MS = 5000; // how long to stay fully visible
 const FADE_MS = 1000;    // how long the fade-out takes
 const FADE_STEP_MS = 50; // how often the fade updates
 
-export default function FireworksOverlay({ visible, onFinished, message = 'Mission Accomplished!' }) {
+export default function CelebrationOverlay({ visible, onFinished, message = 'Mission Accomplished!' }) {
   const [opacity, setOpacity] = useState(1);
   const fadeIntervalRef = useRef(null);
 

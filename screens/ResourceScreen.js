@@ -435,6 +435,12 @@ export default function ResourceScreen() {
           {selectedFacility.distance != null && (
             <Text style={styles.infoCardDistance}>{selectedFacility.distance.toFixed(1)} km away</Text>
           )}
+
+          {selectedFacility.phone ? (
+            <Text style={styles.infoCardPhone}>📞 {selectedFacility.phone}</Text>
+          ) : (
+            <Text style={styles.infoCardNoPhone}>Phone number not available</Text>
+          )}
         </View>
       )}
 
@@ -573,5 +579,7 @@ const styles = StyleSheet.create({
   infoCardName: { fontSize: 16, fontWeight: 'bold', color: '#333', marginTop: 4, textAlign: 'center' },
   infoCardType: { fontSize: 13, color: '#666', marginTop: 2, textTransform: 'capitalize' },
   infoCardDistance: { fontSize: 13, color: '#0066cc', fontWeight: 'bold', marginTop: 4 },
+  infoCardPhone: { fontSize: 14, color: '#333', fontWeight: 'bold', marginTop: 8 },
+  infoCardNoPhone: { fontSize: 12, color: '#999', fontStyle: 'italic', marginTop: 8 },
   attribution: { fontSize: 10, color: '#aaa', textAlign: 'center', padding: 8 },
 });

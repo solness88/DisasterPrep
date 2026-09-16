@@ -5,7 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { CATEGORIES, isCategoryComplete, calculateProgress } from '../utils/preparednessData';
 import { loadCompletedItems, toggleItemCompletion } from '../utils/preparednessStorage';
 import ReadAloudButton from '../components/ReadAloudButton';
-import FireworksOverlay from '../components/FireworksOverlay';
+import CelebrationOverlay from '../components/CelebrationOverlay';
 import { playCheerSound } from '../utils/celebrationSound';
 import * as Speech from 'expo-speech';
 import DailyQuiz from '../components/DailyQuiz';
@@ -27,7 +27,7 @@ function buildReadAloudText(completedIds, progress) {
 export default function PreparednessScreen() {
   const [completedIds, setCompletedIds] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showFireworks, setShowFireworks] = useState(false);
+  const [showCelebration, setShowCelebration] = useState(false);
   const prevProgressRef = useRef(0);
 
   // Reload from storage every time this screen comes into focus,
@@ -61,7 +61,7 @@ export default function PreparednessScreen() {
     // time the screen re-renders while already at 100%.
     const newProgress = calculateProgress(nextIds);
     if (newProgress === 100 && prevProgressRef.current < 100) {
-      setShowFireworks(true);
+      setShowCelebration(true);
       playCheerSound();
       setTimeout(() => {
         Speech.speak(CELEBRATION_MESSAGE, { language: 'en-US' });
@@ -92,7 +92,7 @@ export default function PreparednessScreen() {
       </View>
 
       <DailyQuiz />
-      
+
       {CATEGORIES.map((cat) => {
         const earned = !loading && isCategoryComplete(cat, completedIds);
         return (
@@ -145,9 +145,9 @@ export default function PreparednessScreen() {
         </View>
       </View>
     </ScrollView>
-    <FireworksOverlay
-      visible={showFireworks}
-      onFinished={() => setShowFireworks(false)}
+    <CelebrationOverlay
+      visible={showCelebration}
+      onFinished={() => setShowCelebration(false)}
       message={CELEBRATION_MESSAGE}
     />
     </>
